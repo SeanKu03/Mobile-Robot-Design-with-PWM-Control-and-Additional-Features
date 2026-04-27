@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Robot Joystick Control</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #1a1a1a;
+            color: white;
+            font-family: sans-serif;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            height: 100vh;
+        }
+        #status {
+            margin-top: 20px;
+            padding: 10px;
+            border-radius: 5px;
+            background: #333;
+        }
+        .connected { color: #4caf50; }
+        .disconnected { color: #f44336; }
+        
+        #joystick-zone {
+            flex-grow: 1;
+            width: 100%;
+            position: relative;
+        }
+
+        #emergency-stop {
+            width: 80%;
+            padding: 20px;
+            margin-bottom: 40px;
+            background-color: #f44336;
+            color: white;
+            border: none;
+            border-radius: 10px;
+            font-size: 20px;
+            font-weight: bold;
+            box-shadow: 0 4px #999;
+        }
+        #emergency-stop:active {
+            box-shadow: 0 2px #666;
+            transform: translateY(2px);
+        }
+    </style>
+</head>
+<body>
+
+    <div id="status">Status: <span id="conn-text" class="disconnected">Disconnected</span></div>
+    
+    <div id="joystick-zone"></div>
+
+    <button id="emergency-stop">EMERGENCY STOP</button>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/nipplejs/0.10.1/nipplejs.min.js"></script>
+
+    <script>
+        const IP_ADDR = "192.168.0.112";
+        const PORT = "8080";
+        const socket = new WebSocket(`ws://${IP_ADDR}:${PORT}`);
+        
+        const connText = document.getElementById('conn-text');
+        const stopBtn = document.getElementById('emergency-stop');
+
+        // WebSocket Event Handlers
+        socket.onopen = () => {
+            connText.innerText = "Connected";
+            connText.className = "connected";
+        };
+
+        socket.onclose = () => {
+            connText.innerText = "Disconnected";
+            connText.className = "disconnected";
+        };
+
+        // Initialize Joystick
+        const manager = nipplejs.create({
+            zone: document.getElementById('joystick-zone'),
+            mode: 'static',
+            position: { left: '50%', top: '50%' },
+            color: 'cyan',
+            size: 200
+        });
+
+        // Send data when joystick moves
+        manager.on('move', (evt, data) => {
+            if (socket.readyState === WebSocket.OPEN) {
+                // Get normalized X and Y (-100 to 100)
+                // NippleJS angle is in radians. We calculate x/y from distance and angle.
+                const dist = data.distance; // max is 100
+                const angle = data.angle.radian;
+                
+                const x = Math.round(Math.cos(angle) * dist);
+                const y = Math.round(Math.sin(angle) * dist);
+                
+                socket.send(`${x},${y}`);
+            }
+        });
+
+        // Send 0,0 when joystick released
+        manager.on('end', () => {
+            if (socket.readyState === WebSocket.OPEN) {
+                socket.send("0,0");
+            }
+        });
+
+        // Emergency Stop logic
+        stopBtn.addEventListener('click', () => {
+            if (socket.readyState === WebSocket.OPEN) {
+                socket.send("0,0");
+            }
+        });
+    </script>
+</body>
+</html>
